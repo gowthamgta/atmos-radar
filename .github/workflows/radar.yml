@@ -43,18 +43,24 @@ jobs:
         working-directory: atmos
         run: npm ci
 
+      # with both radars offline (or their pictures too old) the pipeline says deploy=false: nothing is deployed, the last good
+      # composite stays on the site and the run still succeeds
       - name: Run radar pipeline
+        id: radar
         working-directory: atmos
         run: npx tsx scripts/radar-pipeline.ts --out "$GITHUB_WORKSPACE/site"
 
       - name: Add .nojekyll
+        if: steps.radar.outputs.deploy != 'false'
         run: touch site/.nojekyll
 
       - name: Upload Pages artifact
+        if: steps.radar.outputs.deploy != 'false'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
           retention-days: 1
 
       - name: Deploy to GitHub Pages
+        if: steps.radar.outputs.deploy != 'false'
         uses: actions/deploy-pages@v4
