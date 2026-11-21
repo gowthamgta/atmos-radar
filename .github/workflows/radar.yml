@@ -14,17 +14,12 @@ concurrency:
   group: radar-v1
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment:
-      name: github-pages
+    outputs:
+      deploy: ${{ steps.radar.outputs.deploy }}
     steps:
       - name: Checkout Atmos repository
         uses: actions/checkout@v4
@@ -43,24 +38,36 @@ jobs:
         working-directory: atmos
         run: npm ci
 
-      # with both radars offline (or their pictures too old) the pipeline says deploy=false: nothing is deployed, the last good
-      # composite stays on the site and the run still succeeds
+      # With both radars offline (or their pictures too old), the pipeline outputs deploy=false:
+      # nothing is deployed, the last good composite stays live, and the run succeeds cleanly.
       - name: Run radar pipeline
         id: radar
         working-directory: atmos
         run: npx tsx scripts/radar-pipeline.ts --out "$GITHUB_WORKSPACE/site"
 
       - name: Add .nojekyll
-        if: steps.radar.outputs.deploy != 'false'
+        if: steps.radar.outputs.deploy == 'true'
         run: touch site/.nojekyll
 
       - name: Upload Pages artifact
-        if: steps.radar.outputs.deploy != 'false'
+        if: steps.radar.outputs.deploy == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
           retention-days: 1
 
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
-        if: steps.radar.outputs.deploy != 'false'
+        id: deployment
         uses: actions/deploy-pages@v4
